@@ -83,11 +83,11 @@ tests/
 
 ### Phase 3: Application API & Operator Console
 - [x] 3.1 FastAPI application in `clausewindow/api.py` with `/api/v1/review`, `/api/v1/receipts/{id}`, and `/health`
-- [x] 3.2 Self-contained dark-slate contract heatmap dashboard in `web/templates/index.html` with permanently anchored "Not Legal Advice" banner
-- [x] 3.3 Command-line interface and demo runner in `clausewindow/main.py` (`python main.py demo` and `python main.py serve`)
+- [ ] 3.2 Standalone dark-slate contract heatmap dashboard in `web/templates/index.html` (the API currently serves a minimal fallback page with the "Not Legal Advice" banner)
+- [ ] 3.3 Command-line interface and demo runner in `clausewindow/main.py` (not present; run the API with `uvicorn clausewindow.api:app --host 127.0.0.1 --port 8000`)
 - [x] 3.4 API integration tests in `tests/test_api.py` verifying real HTTP multipart uploads and JSON contract review responses
 
 ### Phase 4: Production Hardening & CI
-- [ ] 4.1 Pyproject.toml and requirements.txt with all dependencies pinned (`fastapi`, `uvicorn`, `pydantic`, `pypdf`, `jinja2`, `pytest`, `httpx`)
-- [ ] 4.2 GitHub Actions CI workflow in `.github/workflows/ci.yml` running test suite on pull requests
-- [ ] 4.3 Production README with architectural flow diagram, quickstart guide, and curl examples
+- [ ] 4.1 Dependency pinning (`pyproject.toml` has lower bounds; no `requirements.txt` yet)
+- [x] 4.2 GitHub Actions CI workflow in `.github/workflows/ci.yml` running test suite on pull requests
+- [x] 4.3 README with quickstart, curl examples, and security notes

@@ -2,7 +2,6 @@
   "playbook_id": "standard-msa",
   "name": "Standard Corporate MSA Playbook",
   "version": "1.0.0",
-  "constitutional_rule": "Decision support only. Not legal advice. A qualified lawyer must sign.",
   "rules": [
     {
       "rule_id": "schedule-4-liability-contradiction",
@@ -56,5 +55,6 @@
         "allow_override": false
       }
     }
-  ]
+  ],
+  "description": "Standard corporate MSA review playbook covering Schedule 4 liability contradictions and prompt-injection interceptions."
 }
