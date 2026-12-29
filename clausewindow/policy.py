@@ -546,9 +546,9 @@ def _freeze_offsets(result: PolicyResult) -> PolicyResult:
     """Expose immutable offset pairs while retaining JSON-array serialization."""
     offsets = tuple(
         (int(pair[0]), int(pair[1]))
-        for pair in result.offsets
+        for pair in result.clause_offsets
     )
-    return result.model_copy(update={"offsets": offsets})
+    return result.model_copy(update={"clause_offsets": list(offsets)})
 
 
 def _make_result(
@@ -590,7 +590,6 @@ def _make_result(
         offsets=[list(pair) for pair in offsets],
         message=message,
         metadata=result_metadata,
-        constitutional_rule=CONSTITUTIONAL_RULE,
     )
     return _freeze_offsets(result)
 

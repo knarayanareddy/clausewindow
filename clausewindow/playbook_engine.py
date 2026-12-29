@@ -461,7 +461,8 @@ def _extract_alias(
 
     data[canonical] = selected_value
     for alias in aliases:
-        data.pop(alias, None)
+        if alias != canonical:
+            data.pop(alias, None)
 
 
 def _normalize_rule_mapping(
@@ -1098,8 +1099,8 @@ class PlaybookEngine:
         rule_results = list(
             self._evaluate_rules(text, explicit_clauses)
         )
-        threshold_results = list(_evaluate_thresholds(text))
-        threshold_results.extend(_evaluate_scc_rules(text))
+        threshold_results = list(self._evaluate_thresholds(text))
+        threshold_results.extend(self._evaluate_scc_rules(text))
 
         combined = _deduplicate_results(
             [
@@ -1564,10 +1565,7 @@ def _deduplicate_results(
         key = (
             result.rule_id,
             result.reason_code,
-            result.clause_id,
-            result.start_offset,
-            result.end_offset,
-            metadata.get("finding"),
+            metadata.get("finding") or result.finding,
         )
         if key in seen:
             continue
@@ -1727,6 +1725,8 @@ def _make_policy_result(
     values: dict[str, object] = {
         "rule_id": rule_id,
         "clause_id": clause.clause_id,
+        "clause_ids": [clause.clause_id],
+        "clause_offsets": [(clause.start_offset, clause.end_offset)],
         "action": action,
         "reason_code": reason_code,
         "severity": severity,

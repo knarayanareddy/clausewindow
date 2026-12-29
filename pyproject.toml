@@ -7,7 +7,7 @@ name = "clausewindow"
 version = "0.1.0"
 description = "Whole-document commercial contract review & legal playbook enforcement without chunking"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.110.0",
     "uvicorn>=0.28.0",
@@ -24,3 +24,6 @@ dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["clausewindow*"]

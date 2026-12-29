@@ -22,7 +22,7 @@ from datetime import date, datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -30,6 +30,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from .models import Action
 from .pdf_engine import (
     DEFAULT_MAX_DOCUMENT_BYTES,
     DEFAULT_MAX_DOCUMENT_CHARACTERS,
@@ -37,12 +38,14 @@ from .pdf_engine import (
     DocumentError,
     DocumentExtractionError,
     DocumentTooLargeError,
+    IngestedDocument,
     UnsupportedDocumentError,
     ingest_bytes,
 )
 from .playbook_engine import (
     DEFAULT_MAX_PLAYBOOK_BYTES,
     PlaybookEngine,
+    PlaybookError,
     PlaybookLoadError,
     PlaybookReview,
     load_playbook,
@@ -200,6 +203,21 @@ _FALLBACK_TEMPLATE = """<!doctype html>
 
 
 @dataclass(frozen=True, slots=True)
+class _CompletedReview:
+    """Completed review artifacts combining domain models for API output."""
+
+    review_id: str
+    created_at: str
+    status: str
+    action: Action
+    risk_score: float
+    document: IngestedDocument
+    playbook: PlaybookEngine
+    findings: tuple[object, ...]
+    redlines: tuple[object, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class _Limits:
     """Configured resource limits for one application instance."""
 
@@ -299,7 +317,14 @@ def _database_setting(
     return path.resolve()
 
 
-def _document_payload(review: PlaybookReview) -> dict[str, Any]:
+def _playbook_snapshot(playbook: Any) -> Any:
+    method = getattr(playbook, "immutable_snapshot", None)
+    if callable(method):
+        return method()
+    return playbook.snapshot
+
+
+def _document_payload(review: Any) -> dict[str, Any]:
     """Create a non-vectorized public description of the complete document."""
 
     document = review.document
@@ -312,7 +337,11 @@ def _document_payload(review: PlaybookReview) -> dict[str, Any]:
         "media_type": getattr(document, "media_type", None),
         "sha256": document.sha256,
         "byte_count": getattr(document, "byte_count", None),
-        "character_count": getattr(document, "character_count", len(text)),
+        "character_count": getattr(
+            document,
+            "character_count",
+            getattr(document, "char_count", len(text)),
+        ),
         "page_count": getattr(document, "page_count", None),
         "benchmark_id": getattr(document, "benchmark_id", None),
         "clause_count": len(clauses),
@@ -327,21 +356,25 @@ def _playbook_payload(review: PlaybookReview) -> dict[str, Any]:
     """Return canonical playbook identity and snapshot information."""
 
     playbook = review.playbook
+    specification = getattr(playbook, "playbook", None)
+    name = getattr(playbook, "name", None)
+    if name is None and specification is not None:
+        name = getattr(specification, "name", None)
     return {
         "playbook_id": getattr(playbook, "playbook_id", None),
-        "name": getattr(playbook, "name", None),
+        "name": name,
         "version": getattr(playbook, "version", None),
         "sha256": playbook.sha256,
         "rule_count": getattr(playbook, "rule_count", None),
         "constitutional_rule": getattr(
             playbook, "constitutional_rule", CONSTITUTIONAL_RULE
         ),
-        "snapshot": _json_safe(playbook.immutable_snapshot()),
+        "snapshot": _json_safe(_playbook_snapshot(playbook)),
     }
 
 
 def _receipt_payload(
-    review: PlaybookReview,
+    review: Any,
     *,
     filename: str,
 ) -> dict[str, Any]:
@@ -362,7 +395,7 @@ def _receipt_payload(
         "redlines": redlines,
         "human_sign_off": None,
         "playbook_snapshot": _json_safe(
-            review.playbook.immutable_snapshot()
+            _playbook_snapshot(review.playbook)
         ),
         "metadata": {
             "service": SERVICE_NAME,
@@ -747,7 +780,6 @@ def create_app(
     )
     application.state.receipt_store = None
     application.state.receipt_store_lock = threading.Lock()
-    application.state.playbook_engine = PlaybookEngine()
     application.state.limits = limits
     application.state.database_setting = database_setting
 
@@ -924,17 +956,30 @@ def create_app(
             ) from exc
 
         try:
-            reviewed_document = await run_in_threadpool(
-                application.state.playbook_engine.review,
-                document,
-                playbook,
+            playbook_review = await run_in_threadpool(
+                playbook.review,
+                document.text,
             )
-        except PlaybookLoadError as exc:
+        except PlaybookError as exc:
             raise _http_error(
                 400,
                 code="playbook_review_failed",
                 message=str(exc),
             ) from exc
+
+        reviewed_document = _CompletedReview(
+            review_id=str(uuid4()),
+            created_at=datetime.now(timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z"),
+            status="awaiting_qualified_lawyer_signoff",
+            action=playbook_review.action,
+            risk_score=float(playbook_review.risk_score),
+            document=document,
+            playbook=playbook,
+            findings=playbook_review.findings,
+            redlines=playbook_review.redlines,
+        )
 
         receipt_payload = _receipt_payload(
             reviewed_document,
